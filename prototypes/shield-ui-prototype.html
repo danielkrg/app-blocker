@@ -1,0 +1,248 @@
+<title>Shield Prototypes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--
+  THROWAWAY UI PROTOTYPE — the block Shield (the full-screen cover iOS shows
+  when a user opens a blocked app). Not production code.
+
+  SETTLED DESIGN (the "Quiet" strategy, refined):
+    - layout: calm, low-stimulation (reduce-fixation intent)
+    - icon:    hourglass (SF Symbol)
+    - title:   "This can wait"
+    - subtitle:"{app} is blocked until {time}"
+    - buttons: "Okay" (primary, dismiss) + "Add more time" (secondary, extend)
+    - theme:   the shield mirrors the app's single Appearance setting (light/dark),
+               and both draw from the app's purple brand color.
+
+  COLORS LIVE IN ONE PLACE. The THEME config block below is the only thing
+  you'd touch to re-skin: an accent (light + dark) plus a surface per theme;
+  the icon tint and the "Okay" button fill are DERIVED from the accent, so
+  swapping the brand color changes everything in step.
+
+  Hard constraint (docs/research/screen-time-api.md + GLOSSARY.md "Shield"):
+  Apple's ShieldConfiguration is a FIXED vertical layout. The only fillable
+  slots are backgroundColor, backgroundBlurStyle, icon (an SF Symbol UIImage,
+  NOT the app icon), title, subtitle, primaryButton (label + bg), secondary
+  button (label). Static snapshot, no animation. App name comes from
+  {applicationOrDomainDisplayName}; the "until" time from {userDefaults:key}.
+-->
+<style>
+  /* Layout: a centered iPhone showing the settled shield; a Light/Dark toggle
+     (one setting shared by app + shield) in the fixed bar; a ShieldConfiguration
+     field map confirms what we'd set. Page chrome is theme-aware off the brand
+     purple; the shield carries its own derived palette. */
+  :root {
+    --bg: #f5f4f8;
+    --panel: #ffffff;
+    --fg: #1b1a24;
+    --muted: #6c6a7e;
+    --hair: #e5e4ee;
+    --accent: #4f46e5;
+    --shadow: 0 24px 60px -20px rgba(30, 24, 70, .35);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: "Inter", -apple-system, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d0c14; --panel: #17161f; --fg: #f0eff7; --muted: #9795a8;
+      --hair: #272530; --accent: #a9a3f8; --shadow: 0 24px 60px -20px rgba(0,0,0,.7);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d0c14; --panel: #17161f; --fg: #f0eff7; --muted: #9795a8;
+    --hair: #272530; --accent: #a9a3f8; --shadow: 0 24px 60px -20px rgba(0,0,0,.7);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; line-height: 1.5; }
+  .wrap {
+    max-width: 600px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 26px 150px;
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+  }
+
+  header { text-align: center; max-width: 500px; }
+  header h1 { font-size: 1.4rem; margin: 0 0 6px; letter-spacing: -.02em; text-wrap: balance; }
+  header p { margin: 0; color: var(--muted); font-size: .88rem; text-wrap: pretty; }
+
+  /* ---- iPhone frame ---- */
+  .phone { width: 320px; max-width: 86vw; aspect-ratio: 320 / 660; border-radius: 46px; background: #000; padding: 11px; box-shadow: var(--shadow); position: relative; flex: none; }
+  .phone::after { content: ""; position: absolute; left: -2px; top: 150px; width: 2px; height: 56px; background: #2a2a2a; border-radius: 2px; }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 36px; overflow: hidden; background: #111; }
+  .island { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 92px; height: 26px; background: #000; border-radius: 16px; z-index: 6; }
+
+  /* abstract app "behind" the shield, so blur reads */
+  .behind { position: absolute; inset: 0; background: #d9dbe4; overflow: hidden; }
+  .behind .bar { height: 46px; background: #fff; }
+  .behind .row { display: flex; gap: 8px; padding: 10px 12px; align-items: center; }
+  .behind .dot { width: 30px; height: 30px; border-radius: 50%; background: #c2c6d4; flex: none; }
+  .behind .lines { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+  .behind .lines i { display: block; height: 7px; border-radius: 4px; background: #c8ccd9; }
+  .behind .lines i:nth-child(2) { width: 60%; }
+  .behind .img { margin: 0 12px 12px; height: 150px; border-radius: 10px; background: linear-gradient(135deg, #b7bdd0, #cfd3e0 60%, #c6c0e4); }
+
+  /* ---- the shield (FIXED layout — mirrors ShieldConfiguration) ---- */
+  .shield { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 30px 26px; transition: background .3s; }
+  .shield .group { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; flex: 1; justify-content: center; }
+  .shield .icon { width: 56px; height: 56px; transition: color .3s; }
+  .shield .icon svg { width: 100%; height: 100%; display: block; }
+  .shield .title { font-size: 1.28rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.18; text-wrap: balance; }
+  .shield .subtitle { font-size: .92rem; line-height: 1.35; white-space: pre-line; max-width: 24ch; text-wrap: pretty; }
+  .shield .buttons { width: 100%; display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
+  .shield button { font: inherit; font-size: .95rem; font-weight: 600; border: 0; border-radius: 13px; padding: 13px; cursor: pointer; width: 100%; }
+  .shield .secondary { background: transparent; padding: 10px; }
+  .home-ind { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: 110px; height: 4px; border-radius: 3px; z-index: 7; }
+
+  /* ---- ShieldConfiguration field map ---- */
+  .spec { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; }
+  .spec summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: .9rem; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+  .spec summary::-webkit-details-marker { display: none; }
+  .spec summary .hint { color: var(--muted); font-weight: 400; font-size: .78rem; }
+  .spec[open] summary { border-bottom: 1px solid var(--hair); }
+  .spec dl { margin: 0; padding: 6px 16px 14px; display: grid; grid-template-columns: auto 1fr; }
+  .spec dt { font-family: var(--mono); font-size: .76rem; color: var(--muted); padding: 8px 14px 8px 0; border-top: 1px solid var(--hair); white-space: nowrap; }
+  .spec dd { margin: 0; padding: 8px 0; border-top: 1px solid var(--hair); font-size: .82rem; min-width: 0; overflow-wrap: anywhere; }
+  .spec dl > dt:first-of-type, .spec dl > dt:first-of-type + dd { border-top: 0; }
+  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; border: 1px solid rgba(128,128,128,.4); }
+  .ph { color: var(--accent); font-family: var(--mono); font-size: .76rem; }
+  .derived { color: var(--muted); }
+
+  /* ---- fixed theme toggle ---- */
+  .toggle { position: fixed; z-index: 20; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 2px; background: var(--fg); color: var(--bg); border-radius: 999px; padding: 5px; box-shadow: 0 10px 30px -8px rgba(0,0,0,.5); }
+  .toggle .tlbl { font-size: .72rem; opacity: .6; padding: 0 10px 0 8px; white-space: nowrap; }
+  .toggle button { font: inherit; border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 999px; padding: 7px 15px; font-size: .84rem; font-weight: 600; opacity: .55; }
+  .toggle button[aria-pressed="true"] { background: var(--bg); color: var(--fg); opacity: 1; }
+
+  @media (max-width: 480px) { .wrap { padding-block: 18px 150px; } header h1 { font-size: 1.2rem; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Quiet shield — settled</h1>
+    <p>Hourglass, "This can wait", Okay + Add more time. One theme setting drives the app and the shield together; colors derive from a single brand accent you can swap later.</p>
+  </header>
+
+  <div class="phone">
+    <div class="screen">
+      <div class="island"></div>
+      <div class="behind">
+        <div class="bar"></div>
+        <div class="row"><span class="dot"></span><span class="lines"><i></i><i></i></span></div>
+        <div class="img"></div>
+        <div class="row"><span class="dot"></span><span class="lines"><i></i><i></i></span></div>
+      </div>
+      <div class="shield" id="shield"></div>
+      <div class="home-ind" id="homeInd"></div>
+    </div>
+  </div>
+
+  <details class="spec" id="spec">
+    <summary><span>ShieldConfiguration for this shield</span><span class="hint">what we'd actually set ▾</span></summary>
+    <dl id="specBody"></dl>
+  </details>
+</div>
+
+<nav class="toggle" aria-label="App and shield theme">
+  <span class="tlbl">App &amp; shield theme</span>
+  <button id="tLight" aria-pressed="true">Light</button>
+  <button id="tDark" aria-pressed="false">Dark</button>
+</nav>
+
+<script>
+  var APP = "Instagram";   // {applicationOrDomainDisplayName}
+  var UNTIL = "3:45 PM";   // {userDefaults:blockedUntil}
+
+  // ============================================================
+  //  THEME — the only knobs to re-skin later.
+  //  Change the accent (and, if you want, the surfaces); the icon
+  //  tint and the "Okay" button fill derive from the accent below.
+  // ============================================================
+  var THEME = {
+    accent: { light: "#4f46e5", dark: "#a9a3f8" },   // app brand purple
+    light: {
+      surface: "rgba(246,245,252,.74)", blur: "blur(22px) saturate(1.1)",
+      title: "#26243a", subtitle: "#6a6880", homeInd: "rgba(0,0,0,.3)",
+      blurNote: ".systemMaterial (light)", surfaceNote: "lavender-white, translucent"
+    },
+    dark: {
+      surface: "rgba(21,20,31,.84)", blur: "blur(24px) saturate(1.2)",
+      title: "#f0eff7", subtitle: "rgba(240,239,247,.6)", homeInd: "rgba(255,255,255,.55)",
+      blurNote: ".systemThickMaterialDark", surfaceNote: "indigo-charcoal, translucent"
+    }
+  };
+  // ============================================================
+
+  // fixed content (settled)
+  var ICON_NAME = "hourglass";
+  var ICON_SVG = '<path d="M6 2h12a1 1 0 010 2h-1v2.2a5 5 0 01-1.8 3.8L13 12l2.2 1.9A5 5 0 0117 17.8V20h1a1 1 0 010 2H6a1 1 0 010-2h1v-2.2a5 5 0 011.8-3.9L11 12 8.8 10.1A5 5 0 017 6.2V4H6a1 1 0 010-2z"/>';
+  var TITLE = "This can wait";
+  var SUBTITLE = APP + " is blocked\nuntil " + UNTIL + ".";
+  var SUBTITLE_PH = "{applicationOrDomainDisplayName} is blocked\\nuntil {userDefaults:blockedUntil}.";
+
+  function hexToRgba(hex, a) {
+    var h = hex.replace("#", "");
+    var r = parseInt(h.substr(0,2),16), g = parseInt(h.substr(2,2),16), b = parseInt(h.substr(4,2),16);
+    return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+  }
+
+  var state = { theme: "light" };
+  var shield = document.getElementById("shield");
+  var homeInd = document.getElementById("homeInd");
+  var specBody = document.getElementById("specBody");
+
+  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function iconSvg(){ return '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'+ICON_SVG+'</svg>'; }
+
+  function render(){
+    var th = THEME[state.theme];
+    var accent = THEME.accent[state.theme];
+    // DERIVED from accent:
+    var okBg = hexToRgba(accent, state.theme === "dark" ? 0.20 : 0.12);
+    var okFg = accent;
+
+    shield.style.background = th.surface;
+    shield.style.backdropFilter = th.blur;
+    shield.style.webkitBackdropFilter = th.blur;
+    homeInd.style.background = th.homeInd;
+
+    shield.innerHTML =
+      '<div class="group">' +
+        '<div class="icon" style="color:'+accent+'">'+iconSvg()+'</div>' +
+        '<div class="title" style="color:'+th.title+'">'+esc(TITLE)+'</div>' +
+        '<div class="subtitle" style="color:'+th.subtitle+'">'+esc(SUBTITLE)+'</div>' +
+      '</div>' +
+      '<div class="buttons">' +
+        '<button class="primary" style="background:'+okBg+';color:'+okFg+'">Okay</button>' +
+        '<button class="secondary" style="color:'+th.subtitle+'">Add more time</button>' +
+      '</div>';
+
+    document.getElementById("tLight").setAttribute("aria-pressed", state.theme==="light");
+    document.getElementById("tDark").setAttribute("aria-pressed", state.theme==="dark");
+
+    function sw(c){ return '<span class="swatch" style="background:'+c+'"></span>'; }
+    specBody.innerHTML =
+      row("backgroundColor", sw(th.surface)+esc(th.surfaceNote)) +
+      row("backgroundBlurStyle", esc(th.blurNote)) +
+      row("icon", '<code>'+ICON_NAME+'</code> '+sw(accent)+'<span class="derived">tint = brand accent</span>') +
+      row("title", '<span class="ph">'+esc(TITLE)+'</span>') +
+      row("subtitle", '<span class="ph">'+esc(SUBTITLE_PH)+'</span>') +
+      row("primaryButton", sw(okBg)+'"Okay" <span class="derived">(fill derived from accent)</span> → dismiss to Home') +
+      row("secondaryButton", '"Add more time" → opens app on the Extend sheet (stricter-only)');
+  }
+  function row(k,v){ return "<dt>"+k+"</dt><dd>"+v+"</dd>"; }
+
+  document.getElementById("tLight").onclick = function(){ state.theme="light"; render(); };
+  document.getElementById("tDark").onclick = function(){ state.theme="dark"; render(); };
+  document.addEventListener("keydown", function(e){
+    var t = e.target.tagName;
+    if (t==="INPUT"||t==="TEXTAREA"||e.target.isContentEditable) return;
+    if (e.key.toLowerCase()==="t" || e.key==="ArrowLeft" || e.key==="ArrowRight"){
+      state.theme = state.theme==="light" ? "dark" : "light"; render();
+    }
+  });
+
+  render();
+</script>

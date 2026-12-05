@@ -81,6 +81,40 @@ dial = `claude.ai/artifact/QqopmAFYY4ifEuRD6sM47R`,
   ceiling** (end never more than 24h from now); the sheet shows "24h max" when the
   ceiling is reached.
 
+## Block shield
+
+The full-screen cover the OS shows in place of a blocked app. Validated in a
+throwaway UI prototype on 2026-12-05 (see
+[ADR 0004](../adr/0004-block-shield-is-a-quiet-shield.md)). It is **not a screen
+we lay out** — Apple's `ShieldConfiguration` is a fixed stack (icon → title →
+subtitle → up to two buttons), a static snapshot with no animation. The design
+is only the content of those fixed slots.
+
+**Prototype (primary source):** branch `prototype/shield-ui` (file
+`prototypes/shield-ui-prototype.html`). Published for on-device feel:
+`claude.ai/artifact/QMzQhfykbWEJtb39suiGgF` (private to the owner).
+
+Settled shield (the "Quiet" strategy):
+
+- **Icon:** `hourglass` SF Symbol, tinted with the brand accent (the app icon
+  itself can't be drawn on the shield).
+- **Title:** "This can wait".
+- **Subtitle:** `{app} is blocked until {time}` — `{applicationOrDomainDisplayName}`
+  and `{userDefaults:blockedUntil}`.
+- **Primary button:** "Okay" → dismiss to Home. Fill derived from the brand accent.
+- **Secondary button:** "Add more time" → opens the app on the **Extend** sheet;
+  stricter-only (add-to-end, bounded by the 24h ceiling). No shield button ever
+  unblocks or shortens a [[block]].
+- **Background:** translucent surface over a system blur — light =
+  `.systemMaterial` (lavender-white), dark = `.systemThickMaterialDark`
+  (indigo-charcoal).
+
+**Theme:** the shield mirrors the app's single Appearance setting; app and shield
+are always the same theme. All shield colors derive from **one brand accent + a
+surface per theme**, written by the main app to the shared App Group and read by
+the shield extension — a two-knob re-skin. The time shown is static (refreshes
+only on reopen); under overlap it may be another covering block's end (ADR 0002).
+
 ## Settings (gear, top-right beside "+")
 
 - A **single lightweight sheet**, not a full menu or screen. Current items:
